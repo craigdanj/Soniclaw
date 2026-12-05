@@ -486,7 +486,8 @@ impl AudioProcessor for AutomatedEffect {
                 Processor::Delay => {
                     let distance = v[0] * self.sr * 0.001;
                     let pos = (self.cursor as f32 - distance).rem_euclid(self.delay_frames as f32);
-                    let a = pos as usize;
+                    // `rem_euclid` can round up to exactly `delay_frames` in f32 (then frac is 0)
+                    let a = pos as usize % self.delay_frames;
                     let frac = pos.fract();
                     for (c, x) in frame.iter_mut().enumerate() {
                         let wet = self.delay[a * self.channels + c] * (1.0 - frac)
@@ -578,5 +579,38 @@ mod tests {
         assert_eq!(a, render(3));
         assert!((a[0] - 0.9).abs() < 1e-6);
         assert_eq!(a[9], 0.0);
+    }
+
+    /// The read position wraps with `rem_euclid` in f32. When the delay is a
+    /// hair longer than a whole number of samples behind the write cursor,
+    /// `cursor - distance` is a tiny negative number and `rem_euclid` can round
+    /// up to exactly the buffer length: reading there used to index one frame
+    /// past the end of the buffer and panic.
+    #[test]
+    fn delay_read_position_never_leaves_the_buffer() {
+        let ctx = ProcessContext {
+            events: &[],
+            transport: Transport::default(),
+        };
+        for (sr, channels) in [(48_000.0, 2), (44_100.0, 1), (96_000.0, 2)] {
+            // 1 ms is exactly a whole number of samples at these rates; the
+            // next f32 up makes the distance a little more than that
+            for ms in [1.0f32, 2.0, 5.0, 10.0] {
+                let ms = f32::from_bits(ms.to_bits() + 1);
+                let mut e = AutomatedEffect::new(EffectKind::Delay, "fx").unwrap();
+                e.parameters()[0].set(ms).unwrap();
+                e.prepare(ProcessSpec {
+                    sample_rate: sr,
+                    max_block_frames: 256,
+                    channels,
+                })
+                .unwrap();
+                let mut buf = vec![0.25f32; 256 * channels];
+                for _ in 0..8 {
+                    e.process(&mut AudioBuffer::new(&mut buf, channels).unwrap(), &ctx);
+                }
+                assert!(buf.iter().all(|x| x.is_finite()), "{sr} Hz, {ms} ms");
+            }
+        }
     }
 }
