@@ -3,6 +3,10 @@
 Detailed [release notes](docs/releases/README.md) are maintained for every major
 and minor release, including pre-1.0 versions.
 
+## Unreleased
+
+- Fixed: the built-in delay of `AutomatedEffect` (`EffectKind::Delay`) could panic with an out-of-range read. When the delay was a hair longer than a whole number of samples, the wrapped read position rounded up to exactly the buffer length in `f32`, one frame past the end. The read index now wraps, so it reads the first frame as intended. A regression test covers 1–10 ms delays at 44.1, 48 and 96 kHz.
+
 ## [0.146.0] — 2026-11-21
 
 - Reusable floating-point SIMD types: Compose DSP with safe f32 and f64 lane vectors, masks and portable tails using scalar, SSE2, AVX2 and AArch64 NEON backends.
@@ -631,10 +635,6 @@ and minor release, including pre-1.0 versions.
 
 - Expanded hosted editors: Native parent attachment, owned X11 editor windows, resize and scale negotiation, stable reopening, persisted editor preferences and bounded CLAP timer/POSIX FD host services.
 - Detailed guide: `docs/HOSTED_EDITORS.md`; separate release notes and validation evidence.
-
-## Unreleased
-
-No changes yet.
 
 ## 0.21.0 — 2026-11-17
 
