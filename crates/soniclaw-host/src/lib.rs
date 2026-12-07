@@ -285,8 +285,13 @@ unsafe extern "C" fn callback(h: *const clap_host) {
 unsafe extern "C" fn request_process(h: *const clap_host) {
     unsafe { context(h) }.flags.fetch_or(4, Ordering::Relaxed);
 }
-unsafe extern "C" fn rescan(h: *const clap_host, _: u32) {
-    unsafe { context(h) }.flags.fetch_or(8, Ordering::Relaxed);
+unsafe extern "C" fn rescan(h: *const clap_host, flags: u32) {
+    // Value and text rescans are routine (plug-ins send RESCAN_VALUES after loading
+    // state) and need no rebuild; changed parameter metadata or a new parameter set does.
+    use clap_sys::ext::params::{CLAP_PARAM_RESCAN_ALL, CLAP_PARAM_RESCAN_INFO};
+    if flags & (CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_ALL) != 0 {
+        unsafe { context(h) }.flags.fetch_or(8, Ordering::Relaxed);
+    }
 }
 unsafe extern "C" fn clear(h: *const clap_host, _: u32, _: u32) {
     unsafe { context(h) }.flags.fetch_or(8, Ordering::Relaxed);
